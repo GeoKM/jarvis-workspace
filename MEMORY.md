@@ -340,3 +340,33 @@ Auto-promoted Aug–Sep 2026 monitoring snapshots, distilled. Raw entries live i
   flag**, so it does not return after a proxima reboot (this caused a ~11 h outage on 2026-11-19).
   Recovery: on proxima `qm start 108`, then on Simul start BURST (pydecnet) → FUSION → RISE.
   Reference: workshop-skills/vms-cluster-operations/references/node-down-recovery.md.
+
+## Promoted 2026-11-22 (from memory/2026-11-21.md)
+
+- **OpenClaw 2026.11.5 (e13cf15) is live and healthy** (Nov 18 managed-handoff update landed).
+  Node runtime **v26.13.1** (was 24.16.0, below the eMudhra advisory threshold). All 18 plugins
+  load cleanly, including `codex` (global:codex) — the long-standing "Plugin codex data/settings
+  upgrade is unfinished" warning is **retired** (deferred migration completed). `openclaw doctor --lint`
+  → 0 findings on core/doctor/node-runtime, security, database-engine; 0 pending legacy migrations.
+- **Root cause of the heartbeat-4h 600s timeouts (found, not the model):** the host exec policy is
+  `security=allowlist, ask=on-miss, askFallback=deny`, and **headless scheduled runs cannot wait for an
+  interactive approval prompt**. Command shapes using `$(...)` substitution or `cd ... && ...` are denied
+  outright (`SYSTEM_RUN_DENIED: approval cannot safely bind …`), and the agent floundered until the
+  job's 600s timeout expired, tripping `autoDisabled: consecutive-failures`.
+  **Approval-safe equivalents:** `git -C /home/keith/.openclaw/workspace status --short -- …` /
+  `git -C … stash list`; `date +%Y-%m-%d` and `date -d yesterday +%Y-%m-%d` as separate calls, then
+  the `read` tool for memory files (never `cat` with substitution); `systemctl --user is-active
+  openclaw-gateway` is fine as-is.
+- **Still blocked:** hardening the heartbeat-4h cron payload (it still carries the denied command
+  forms). The exec auto-reviewer refuses every rewrite attempt, including `--message "$(cat file)"`.
+  Prepared file: `HEARTBEAT-4H.md` in the workspace. Needs operator action — Keith running
+  `openclaw cron edit abf05994-45dc-4dba-b410-eeb78af88448 --message …` from a terminal, approving
+  that command in the Control UI, editing the Automations page, or an owner turn where the
+  `automations` tool can see the job (that tool is caller-scoped and returned "cron job not found").
+- **Self-flagging loop (known noise):** the heartbeat edits `MEMORY.md`, so its own git check reports
+  `M MEMORY.md` as uncommitted until the daily 21:00 auto-commit clears it. Excluding MEMORY.md from
+  the git check (or accepting the noise) would remove a false "problem" report every 4 h.
+- **Housekeeping:** helper scripts `.doctor-fix-detached.sh`, `.doctor-fix.log`, `.update-detached.sh`
+  had been committed by the daily auto-commit job; removed and added to `.gitignore` along with
+  `.heartbeat-*-message.txt`. `~/.openclaw.update-captures` (~764 MB) is protected doctor evidence —
+  `openclaw update cleanup` will not remove it without `--include-unmanifested`.
