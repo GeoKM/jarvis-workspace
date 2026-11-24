@@ -370,3 +370,19 @@ Auto-promoted Aug–Sep 2026 monitoring snapshots, distilled. Raw entries live i
   had been committed by the daily auto-commit job; removed and added to `.gitignore` along with
   `.heartbeat-*-message.txt`. `~/.openclaw.update-captures` (~764 MB) is protected doctor evidence —
   `openclaw update cleanup` will not remove it without `--include-unmanifested`.
+
+## Promoted 2026-11-24 (from memory/2026-11-23-0700.md)
+
+- **VAXcluster "both nodes DOWN" alerts on 2026-11-20 and 2026-11-22 were monitor-path false
+  positives, not node outages.** As of 2026-11-23 07:00 both VMS nodes showed a single continuous
+  uptime of ~2d 19:5x (up since ~2026-11-20 11:00 AEST), spanning both DOWN reports, with no
+  restart and no OPCOM departure/ejection events; cluster was ACTIVE with 0 current faults.
+  Diagnosis: reachability failure of the monitoring path from Hebei (ping/ARP/telnet-23 to
+  192.168.1.137/.138). **Rule:** if "both nodes unreachable" appears again, verify node uptime /
+  OPCOM via an alternate path (Proxmox console on VM 108 "Simul", or the Sim host) before
+  escalating. See also the "Promoted 2026-11-21" ping-check fix below.
+- Cluster health on 2026-11-23: all six MUA1/2/3 interconnects Online, 0 errors; group 123 auth
+  match on both nodes; FUSION$DUA0/RISE$DUA0 mounts normal. "Only 1 cluster disk(s) visible on
+  FUSION" is a known cosmetic per-role artefact (FUSION owns DUA0), not a fault.
+- VMS SYSTEM password was changed 2026-11-03 and **expires 2026-12-03** — advisory only; plan a
+  change before that date.
