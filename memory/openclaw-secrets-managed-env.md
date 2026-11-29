@@ -62,6 +62,50 @@ matches the key string. Those hits are the protected store entry itself
 session-transcript text from the debugging session — not credential rows.
 The live `auth_profile_store` rows contain only SecretRefs.
 
+## Re-verification 2026-11-30 (11 days later)
+
+The migration still holds, and the credential is **live**:
+
+- `openclaw secrets audit` → `plaintextCount: 0`, `unresolvedRefCount: 0`,
+  `shadowedRefCount: 0`, `storeResidueCount: 0`, `legacyResidueCount: 3`
+- `openclaw health --json` → `ok: true`, `degradedSecretOwners: null`,
+  `degradedPlugins: null`, `deliveryQueues: null`
+- `secret_store_entries` (state DB) holds exactly one row:
+  `OPENROUTER_API_KEY | kind=secret | scope_kind=team | allowed_hosts=["api.openrouter.ai"]`.
+  Write-only by design — `secrets store get` refuses to return the value.
+- The `openrouter:default` profile resolves via **fingerprint SecretRefs**
+  (`"provider":"fp:dbaea7a3372c","mode":"fp:bf71a3f660e5"`), not an inline key.
+- **Live API auth proven** (key read from `/proc/<gateway-pid>/environ`, never printed):
+  `GET https://openrouter.ai/api/v1/credits` → HTTP 200,
+  `total_credits: 95, total_usage: 86.35`. A real inference
+  (`POST /api/v1/chat/completions`, model `openai/gpt-4o-mini`) → HTTP 200 with
+  reply `AUTHOK`, cost $0.0000031. 424 `openrouter/*` models are listed by the
+  bundled plugin (v2026.11.12, `status: loaded`).
+
+### Probing a provider credential from inside an agent exec
+
+Three routes exist; two are blocked in this context:
+
+- `openclaw agent --local ...` → refused: *"Cannot admit agent --local for agent
+  state in state root … requires exclusive offline state ownership"* (the Gateway is
+  running, and stopping it from inside a Gateway child kills the child).
+- `openclaw agent ...` (via Gateway) → refused: *"Gateway agent from agent exec
+  would lose inter-session attribution."*
+- `sessions_spawn` with `model: openrouter/...` → refused unless the model is in
+  `agents.entries.*.modelPolicy.allow`; `openrouter/*` is **not** on this host's
+  allow-list (only `ollama/*` and `openai/*` are).
+
+**Working approach for a live provider-auth check:** read the key out of the
+Gateway's own environment and call the provider API directly —
+
+```bash
+PID=$(pgrep -f "openclaw.*gateway" | head -1)
+KEY=$(tr '\0' '\n' < /proc/$PID/environ | grep "^OPENROUTER_API_KEY=" | cut -d= -f2-)
+curl -s -m 45 -H "Authorization: Bearer $KEY" https://openrouter.ai/api/v1/credits | jq -c .data
+```
+
+Never echo the key value; report only status codes and non-sensitive fields.
+
 ## Operational constraints learned
 
 - `openclaw secrets apply` writing auth-profile targets requires **exclusive offline

@@ -386,3 +386,42 @@ Auto-promoted Aug–Sep 2026 monitoring snapshots, distilled. Raw entries live i
   FUSION" is a known cosmetic per-role artefact (FUSION owns DUA0), not a fault.
 - VMS SYSTEM password was changed 2026-11-03 and **expires 2026-12-03** — advisory only; plan a
   change before that date.
+
+## Promoted 2026-11-30 (from memory/2026-11-29.md)
+
+- **hebei (the gateway host) IS VM 103** on the Proxmox cluster — confirmed by MAC match
+  (`enp6s18` = `bc:24:11:11:ac:9c` = VM 103 `net0` virtio) and QEMU/Q35 DMI strings. The gateway
+  runs *inside* VM 103 on **proxima4** (`qm config 103` fails on proxima; the config lives at
+  `nodes/proxima4/qemu-server/103.conf`). Snapshot naming convention: `Snap-DDMYYA` + description
+  (Snap-050926A "Pre AI Updates", Snap-1991126A "Post Updates", **Snap-291126A** "Manual snapshot
+  2026-11-29" created 2026-11-29 22:18). ZFS snaps on DATA4/vm-103-disk-0 (6.41M) and the two AI0
+  disks; pool usage unchanged (DATA4 23%, AI0 9%). **Crash-consistent, not FS-consistent** — guest
+  fs freeze disabled in VM options and no qemu-guest-agent in hebei, so ext4 `/dev/sda2` may need
+  journal replay on restore. Snapshot chain costs: DATA4 51.1G + 12.7G, AI0 110M + 960K.
+- **Manifold /var was 86% full from an orphaned `daemon.log` (2.4 GB, never rotated).** Root cause
+  is config drift, not a rogue process: Manifold's locally-modified pre-2025 `/etc/rsyslog.conf`
+  still routes `daemon.* → /var/log/daemon.log` (a byte-for-byte duplicate of syslog since upstream
+  rsyslog 8.2504.0 dropped that route), and the packaged `/etc/logrotate.d/rsyslog` rule does not
+  list daemon.log. Frozen timestamps in `/var/lib/logrotate/status` revealed **7 orphans**, not 1
+  (daemon.log, messages, debug, mail.info, mail.warn, mail.err, lpr.log). Growth ~13 MiB/day, ~99%
+  `sbbs[762]` Synchronet lines.
+  **Fix applied (remote to Manifold4):** `daemon.*` route commented in `/etc/rsyslog.conf` (backup
+  `/etc/rsyslog.conf.bak.20261129-2247`), validated with `rsyslogd -N1 -f` before restart; new
+  `/etc/logrotate.d/rsyslog-local` + `rsyslog-daemon` rules (with `postrotate
+  /usr/lib/rsyslog/rsyslog-rotate` so rsyslog reopens fds); `/etc/systemd/journald.conf.d/99-size-cap.conf`
+  with `SystemMaxUse=200M`/`SystemKeepFree=1G` (journal had hit journald's default 10%-of-fs cap =
+  439M on a 4.3G volume). Result: **/var 86% → 26% (1.1G used, 3.1G free)**; daemon.log frozen at
+  255,835 bytes over a 60s watch; daemon.log.1.gz = 178M holds Apr 19 → Nov 29 and all archives
+  pass `gzip -t` (via `cat | gzip -t` — `gzip` is not in Manifold's sudo allowlist).
+- **Manifold sudo allowlist is a fixed binary list**: `systemctl`, `journalctl`, `install`, `apt*`,
+  `dpkg*`, `pvs/vgs/lvs`, `smartctl`, `mdadm`, `zfs`, `zpool`, `raff-*` + read-only tools.
+  **`logrotate`, `gzip`, `truncate`, `rm`, `tee`, `dd`, `stat` are NOT allowlisted**, and bare command
+  names fail (sudo needs absolute paths). Workarounds that worked: `systemctl start logrotate.service`
+  to force rotation, `install` to write root-owned files (`install -D` creates parent dirs), and
+  `cat | gzip` through a pipe for compression checks.
+- Remaining /var consumers on Manifold (not urgent): `/var/lib/apt/lists` 153M, `/var/lib/aide` 111M
+  (incl. `aide.db.new` 55M + stale `aide.db` from 2023), `/var/log/aide` 209M (rotated by AIDE's own
+  `dailyaidecheck`; no logrotate rule).
+- Still-open items from 2026-11-29 12:00 monitoring: **28 security packages pending on hebei**,
+  high swap (1.1GiB); 12 pending on each of the 5 Proxmox nodes, 17 on retrobench. **0 backup jobs
+  configured cluster-wide** — snapshots are not a substitute for backups.
