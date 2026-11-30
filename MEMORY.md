@@ -248,7 +248,12 @@ Durable traps hit while switching the default model and running `doctor`/`securi
 - **The non-secret API-key marker exemption is path-specific** — `isNonSecretApiKeyMarker` applies only to `models.providers.*.apiKey`, not `memory.search.remote.apiKey`. The only clean fix there is `openclaw config unset memory.search.remote.apiKey` (no SecretRef migration — nothing to protect). Local ollama on 127.0.0.1:11434 needs no auth header.
 - **Startup migrations pending** requires `openclaw doctor --fix` (mutating — needs owner approval).
 - **Gateway memory pressure** (RSS 2.4–2.8 GiB vs 2.21 GiB threshold, 17–19 workers) with recurring "slow SQLite transaction" / "SQLite lock wait failed"; session DB 134M, agent dir 618M → gateway restart + session pruning. **Compaction failures** on minimax-m3.1-flash:cloud: "summary output budget (6553 tokens) exhausted" → guard cancels. Root cause: 6553 = 8192 × 0.8 from the model's `maxTokens`, consumed by the summariser's reasoning before any visible text; the cloud model is absent from the local catalog so there is no per-model `maxTokens` to raise. Fix applied: `agents.defaults.compaction.thinkingLevel: "off"` (compaction-only; hot-reloads, no restart). Next lever: a dedicated higher-`maxTokens` model via `agents.defaults.compaction.model`. <!-- project: github.com/GeoKM/jarvis-workspace -->
-- **"Dead-lettered delivery queue" is a false alarm**: the 13 `status='failed'` rows in `delivery_queue_entries` are legacy **tombstones** (payload NULL, `recovery_state='completed_permanent'`, single-timestamp rows), not undelivered messages — no live backlog, alerting chain intact. No CLI deletes them, so `openclaw health` keeps warning until removed by hand. <!-- project: github.com/GeoKM/jarvis-workspace -->
+- **The "dead-lettered delivery queue" rows are legacy tombstones** (payload NULL,
+  `recovery_state='completed_permanent'`, 94+ days old, pending count 0), not undelivered messages —
+  no live backlog, alerting chain intact. OpenClaw's global backup strips every delivery-queue row,
+  confirming the product treats them as disposable. No CLI surface deletes them, so `openclaw health`
+  keeps warning until removed by hand — **done 2026-11-19** (13 exact ids deleted offline with the
+  Gateway stopped); result `deliveryQueues: null`, WARN gone. <!-- project: github.com/GeoKM/jarvis-workspace -->
 - **Invalid skills are silently skipped** (no YAML frontmatter → "Skipping invalid skill" on every load; the AIX cron still worked because it runs a `command` payload, not the skill). Fix = add `name` + `description` frontmatter.
 
 **Skill authoring / Workshop** <!-- project: github.com/GeoKM/jarvis-workspace -->
@@ -384,8 +389,9 @@ Auto-promoted Aug–Sep 2026 monitoring snapshots, distilled. Raw entries live i
 - Cluster health on 2026-11-23: all six MUA1/2/3 interconnects Online, 0 errors; group 123 auth
   match on both nodes; FUSION$DUA0/RISE$DUA0 mounts normal. "Only 1 cluster disk(s) visible on
   FUSION" is a known cosmetic per-role artefact (FUSION owns DUA0), not a fault.
-- VMS SYSTEM password was changed 2026-11-03 and **expires 2026-12-03** — advisory only; plan a
-  change before that date.
+- VMS SYSTEM password was changed 2026-11-03 and **expires 2026-12-03 06:36** — advisory only, but
+  as of 2026-11-30 only **2 days remain**; renew before it lapses or the cluster monitor's own login
+  breaks (monitor will then report healthy:false).
 
 ## Promoted 2026-11-30 (from memory/2026-11-29.md)
 
@@ -425,3 +431,31 @@ Auto-promoted Aug–Sep 2026 monitoring snapshots, distilled. Raw entries live i
 - Still-open items from 2026-11-29 12:00 monitoring: **28 security packages pending on hebei**,
   high swap (1.1GiB); 12 pending on each of the 5 Proxmox nodes, 17 on retrobench. **0 backup jobs
   configured cluster-wide** — snapshots are not a substitute for backups.
+
+## Promoted 2026-11-30 (from memory/2026-11-30.md)
+
+- **A secret listed in `OPENCLAW_SERVICE_MANAGED_ENV_KEYS` is STRIPPED from `process.env` at
+  bootstrap** even when the key is present in the Gateway's environment. This is the root cause of a
+  "degraded secret" (openrouter:default) — not a missing key. Fix requires a runtime source
+  (config `env.vars`, `~/.openclaw/.env` 0600, or a SecretRef) or migration onto the protected team
+  store (`secrets store set <KEY> --kind secret --allow-host …`, then `secrets apply` with a
+  `store`-source provider alias). Done 2026-11-19: audit `plaintextCount: 0, unresolvedRefCount: 0`,
+  `degradedSecretOwners: null`, doctor lint 0 findings.
+- **Stale read-only snapshot dirs under `~/.cache/openclaw/`** (185 MB here) can be removed only after
+  verifying no process holds them (docs sanction this once unheld); a Gateway restart releases
+  deleted-but-open FDs (69 MiB here). Cache now 16 KB, 0 snapshot dirs. The reported "state-DB
+  contention" was a **measurement artifact** — doctor lint run concurrently with other CLI reads
+  yields spurious "Shared-state read scope is closing or closed" errors; in isolation it is clean.
+- **Host tooling gotchas:** `sqlite3` lives at `/home/linuxbrew/.linuxbrew/bin/sqlite3` (a systemd
+  transient unit's PATH will NOT find it — export PATH or use the absolute path);
+  `openclaw backup create` aborts on a 1.3 GB file in `workspace/memory/.dreams/session-corpus/` —
+  use `--no-include-workspace` (routine full backups therefore fail here); `openclaw doctor --lint`
+  takes 3–5 min → run detached via `systemd-run --user --unit=… --collect` and always in isolation;
+  commands needing exclusive state ownership (`update cleanup --yes`, `secrets apply`, `models auth`,
+  `plugins registry --refresh`) refuse to run against a live Gateway — stop the unit first; scripts
+  that stop the Gateway must run detached, not as a Gateway child.
+- **Open still:** Telegram `requireMention: false` for group `-1003873465807` and the `*` wildcard is
+  defeated by BotFather privacy mode — needs /setprivacy → Disable, or `requireMention: true`. Also
+  open: ~800 MB of protected doctor capture dirs (`--include-unmanifested` needed to retire) and the
+  informational `codex` plugin notice (uses OpenClaw APIs retiring 2026-10-01; version-matched with
+  core, no update available yet). <!-- project: github.com/GeoKM/jarvis-workspace -->
