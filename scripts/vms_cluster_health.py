@@ -23,13 +23,23 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from vms_cmd import VMS
+from vms_cred import resolve
 from vms_uaf import parse_expiry, read_record
 
 NODES = {
     "FUSION": {"ip": "192.168.1.137"},
     "RISE": {"ip": "192.168.1.138"},
 }
-PW = os.environ.get("VMS_SYSTEM_PW", "FJG38r1IENaS4QLR")
+# Credential resolution: $VMS_SYSTEM_PW, else ~/.openclaw/credentials/vms_system_pw.
+# No literal is kept in the repo - a rotated password must not be committed.
+PW = resolve()
+if not PW:
+    print(json.dumps({
+        "healthy": False,
+        "errors": ["no SYSTEM credential available: set VMS_SYSTEM_PW or write "
+                   "~/.openclaw/credentials/vms_system_pw"],
+    }, indent=2))
+    sys.exit(1)
 
 # Warn when the SYSTEM password is within this many days of expiry.
 PASSWORD_WARN_DAYS = 14

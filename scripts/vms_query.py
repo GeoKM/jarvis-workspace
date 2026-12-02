@@ -7,6 +7,12 @@ real terminal session so DCL renders full output.
 """
 import pty, os, time, select, sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    from vms_cred import resolve
+except ImportError:
+    resolve = None
+
 
 def run_vms_cmd(host, user, pw, cmd, timeout=15):
     pid, fd = pty.fork()
@@ -70,7 +76,10 @@ if __name__ == "__main__":
     host = sys.argv[1]
     cmd = sys.argv[2] if len(sys.argv) > 2 else "SHOW CLUSTER /BRIEF"
     user = sys.argv[3] if len(sys.argv) > 3 else "SYSTEM"
-    pw = sys.argv[4] if len(sys.argv) > 4 else "Uvd4hBrn7uZR63t"
+    pw = sys.argv[4] if len(sys.argv) > 4 else (resolve() if resolve else None)
+    if not pw:
+        print("no credential: set VMS_SYSTEM_PW or pass it as argv[4]")
+        sys.exit(2)
     print(f"=== {host}: {cmd} ===")
     out = run_vms_cmd(host, user, pw, cmd)
     print(fmt(out) if out and out != "AUTH_FAIL" else (out or "(no output)"))

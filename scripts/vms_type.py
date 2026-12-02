@@ -4,11 +4,12 @@ import os, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from vms_cmd import VMS
+from vms_cred import resolve
 
 host = sys.argv[1]
 spec = sys.argv[2]
 outfile = sys.argv[3]
-pw = sys.argv[4] if len(sys.argv) > 4 else "FJG38r1IENaS4QLR"
+pw = sys.argv[4] if len(sys.argv) > 4 else resolve()
 
 v = VMS(host, "SYSTEM", pw)
 if not v.login():
