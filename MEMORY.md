@@ -389,9 +389,10 @@ Auto-promoted Aug–Sep 2026 monitoring snapshots, distilled. Raw entries live i
 - Cluster health on 2026-11-23: all six MUA1/2/3 interconnects Online, 0 errors; group 123 auth
   match on both nodes; FUSION$DUA0/RISE$DUA0 mounts normal. "Only 1 cluster disk(s) visible on
   FUSION" is a known cosmetic per-role artefact (FUSION owns DUA0), not a fault.
-- VMS SYSTEM password was changed 2026-11-03 and **expires 2026-12-03 06:36** — advisory only, but
-  as of 2026-11-30 only **2 days remain**; renew before it lapses or the cluster monitor's own login
-  breaks (monitor will then report healthy:false).
+- VMS SYSTEM password expired 2026-12-03 06:36 and was **rotated that morning** (see
+  "Promoted 2026-12-03" below). The credential now lives in
+  `~/.openclaw/credentials/vms_system_pw` (mode 0600); scripts resolve it via `scripts/vms_cred.py`
+  (`$VMS_SYSTEM_PW` or that file). A rotated password must never be committed to git.
 
 ## Promoted 2026-11-30 (from memory/2026-11-29.md)
 
@@ -459,3 +460,21 @@ Auto-promoted Aug–Sep 2026 monitoring snapshots, distilled. Raw entries live i
   open: ~800 MB of protected doctor capture dirs (`--include-unmanifested` needed to retire) and the
   informational `codex` plugin notice (uses OpenClaw APIs retiring 2026-10-01; version-matched with
   core, no update available yet). <!-- project: github.com/GeoKM/jarvis-workspace -->
+
+## Promoted 2026-12-03 (from memory/2026-12-03.md)
+
+- **VMS SYSTEM password expired 2026-12-03 06:36 and was rotated.** VMS forced a `New password:`
+  / `Verification:` prompt at login, which broke the cluster monitor's DCL commands (reported
+  healthy:false + "could not read UAF record"; the UAF read failed only because it needed a login).
+  OPCOM and `CLUSTER_AUTHORIZE.DAT` were still healthy (group 123, hash 0x3acd9f53).
+- New helper `scripts/vms_password_rotate.py` completes the expired-password conversation; the
+  rotated credential is stored at `~/.openclaw/credentials/vms_system_pw` (0600) and resolved by
+  `scripts/vms_cred.py` (`$VMS_SYSTEM_PW` env or that file). Hardcoded literals were removed from
+  `vms_cluster_health.py`, `vms_binfile.py`, `vms_type.py`; the old literal `FJG38r1IENaS4QLR` survives
+  in git history but is dead.
+- UAF record lives on the shared cluster system disk, so the rotation propagated to both FUSION and
+  RISE; both verified with `SHOW SYSTEM` logins (07:10 / 07:11).
+- **Next expiry ~2027-01-02.** A future rotation only needs the new value written to the credential
+  file — no script edit. `vms_query.py` still carries a stale default literal `Uvd4hBrn7uZR63t`
+  (and takes the password as `argv[4]`, not `VMS_PW` as the skill reference implies) — needs the
+  credential-file lookup.
